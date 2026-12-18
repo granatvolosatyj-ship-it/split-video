@@ -380,7 +380,7 @@ button.danger{color:var(--err);border-color:var(--err)}
           <div class="bn-tr"><button id="bnPlay" class="primary" aria-label="Играть">▶</button><input type="range" id="bnScrub" min="0" max="1000" value="0" aria-label="Время"></div>
           <div class="hint" id="bnTime" style="text-align:center;font-variant-numeric:tabular-nums">0:00 / 0:00</div>
           <div class="bn-add"><label class="btn" for="bnAddImg">+ Картинка</label><label class="btn" for="bnAddVid">+ Видео</label><button id="bnAddTxt">+ Текст</button></div>
-          <input class="sr" type="file" id="bnAddImg" accept="image/*"><input class="sr" type="file" id="bnAddVid" accept="video/*">
+          <input class="sr" type="file" id="bnRepl" accept="image/*,video/*"><input class="sr" type="file" id="bnAddImg" accept="image/*"><input class="sr" type="file" id="bnAddVid" accept="video/*">
           <div class="bn-lay"><label class="chk"><input type="checkbox" id="bnLM" checked> Основное</label><label class="chk"><input type="checkbox" id="bnLB" checked> Фон/игра</label><label class="chk"><input type="checkbox" id="bnLN" checked> Баннеры</label></div>
           <p class="hint" id="bnMsg"></p>
         </div>
@@ -1612,7 +1612,9 @@ button.danger{color:var(--err);border-color:var(--err)}
     paneDraw(pc,PW,bot,state.swap?state.panA:state.panB,topH,PH-topH,state.swap?state.crop:0,state.swap?bnLayers.main:bnLayers.bg);
     if(bnLayers.ban) drawBanners(pc,PW,PH,t,bnPlaying());
     var s=bnSelB(), g=s&&bnGeom(s,t,PW,PH);
-    if(g){ pc.save(); pc.strokeStyle='#ff7a2e'; pc.lineWidth=2; pc.setLineDash([6,4]); pc.strokeRect(g.x0,g.y0,g.x1-g.x0,g.y1-g.y0); pc.restore(); }
+    if(g){ pc.save(); pc.strokeStyle='#ff7a2e'; pc.lineWidth=2; pc.setLineDash([6,4]); pc.strokeRect(g.x0,g.y0,g.x1-g.x0,g.y1-g.y0); pc.setLineDash([]);
+      var hp=pvHandles(s,g), k, hs=PW*.028; pc.fillStyle='#ff7a2e'; pc.strokeStyle='#fff'; pc.lineWidth=2;
+      for(k=0;k<hp.length;k++){ var hx=hp[k].x/100*PW, hy=hp[k].y/100*PH; pc.beginPath(); pc.rect(hx-hs,hy-hs,hs*2,hs*2); pc.fill(); pc.stroke(); } pc.restore(); }
   }
   function bnTick(){
     if(!bnOpenFlag) return; requestAnimationFrame(bnTick);
@@ -1667,14 +1669,28 @@ button.danger{color:var(--err);border-color:var(--err)}
   /* preview: drag the banner with a finger */
   var pvDrag=null;
   function pvPos(e){ var r=$('bnPrev').getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width*100, y:(e.clientY-r.top)/r.height*100}; }
+  /* 8 resize handles of the banner's FINAL rectangle (percent of frame); corners, then side middles */
+  function pvHandles(b,g){ var hw=g.wE/2, y0=g.y0, y1=g.y1, x0=g.cx-hw, x1=g.cx+hw, mx=g.cx, my=(y0+y1)/2;
+    return [{x:x0,y:y0,f:'lt'},{x:x1,y:y0,f:'rt'},{x:x0,y:y1,f:'lb'},{x:x1,y:y1,f:'rb'},{x:mx,y:y0,f:'t'},{x:mx,y:y1,f:'b'},{x:x0,y:my,f:'l'},{x:x1,y:my,f:'r'}]; }
+  function pvHit(b,g,p){ var hp=pvHandles(b,g), i, best=null, bd=1e9, R=7; for(i=0;i<hp.length;i++){ var d=Math.hypot((hp[i].x-p.x)*.9,(hp[i].y-p.y)*.5); if(d<bd){ bd=d; best=hp[i]; } } return bd<=R?best.f:null; }
   $('bnPrev').addEventListener('pointerdown',function(e){
-    var p=pvPos(e), t=curT(), hit=null, i; for(i=banners.length-1;i>=0;i--){ var g=bnGeom(banners[i],t,100,100); if(g&&p.x>=g.x0&&p.x<=g.x1&&p.y>=g.y0&&p.y<=g.y1){ hit=banners[i]; break; } }
+    var p=pvPos(e), t=curT(), hit=null, i, s0=bnSelB(), g0=s0&&bnGeom(s0,t,100,100), hf=g0?pvHit(s0,g0,p):null;
+    if(hf){ pvDrag={b:s0,mode:'rs',f:hf,w:g0.wE,h:g0.y1-g0.y0,cx:g0.cx,cy:g0.cy}; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); bnDirty=true; return; }
+    for(i=banners.length-1;i>=0;i--){ var g=bnGeom(banners[i],t,100,100); if(g&&p.x>=g.x0&&p.x<=g.x1&&p.y>=g.y0&&p.y<=g.y1){ hit=banners[i]; break; } }
     var s=bnSelB(); if(hit&&(!s||hit.id!==s.id)){ bnSel=hit.id; renderTl(); renderSet(); }
     var b=hit||s; if(!b) return; if(!bnGeom(b,t,100,100)&&!hit) return;
-    pvDrag={b:b,dx:b.cx-p.x,dy:b.cy-p.y}; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); bnDirty=true;
+    pvDrag={b:b,mode:'mv',dx:b.cx-p.x,dy:b.cy-p.y}; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); bnDirty=true;
   });
-  $('bnPrev').addEventListener('pointermove',function(e){ if(!pvDrag) return; var p=pvPos(e); if(!pvDrag.b.lc) pvDrag.b.cx=cl(Math.round((p.x+pvDrag.dx)*10)/10,-50,150); pvDrag.b.cy=cl(Math.round((p.y+pvDrag.dy)*10)/10,-50,150); bnDirty=true; syncVals(); });
-  function pvEnd(){ if(pvDrag){ pvDrag=null; bnSave(); } }
+  $('bnPrev').addEventListener('pointermove',function(e){ if(!pvDrag) return; var p=pvPos(e), b=pvDrag.b;
+    if(pvDrag.mode==='rs'){ var f=pvDrag.f, L=f.indexOf('l')>=0, R=f.indexOf('r')>=0, T=f.indexOf('t')>=0, Bt=f.indexOf('b')>=0;
+      if(L||R){ var nw, cx=pvDrag.cx;
+        if(b.lc) nw=2*Math.abs(p.x-cx); else { var fixed=R?cx-pvDrag.w/2:cx+pvDrag.w/2; nw=Math.abs(p.x-fixed); cx=(fixed+(R?1:-1)*nw/2); }
+        nw=cl(Math.round(nw*2)/2,3,100); b.w1=nw; if(b.w0>nw) b.w0=nw; if(!b.lc) b.cx=cl(Math.round(cx*10)/10,-50,150); }
+      if(T||Bt){ var nh, cy=pvDrag.cy, y0=cy-pvDrag.h/2, y1=cy+pvDrag.h/2, fy=Bt?y0:y1; nh=cl(Math.round(Math.abs(p.y-fy)*2)/2,2,100); cy=fy+(Bt?1:-1)*nh/2;
+        b.hh=nh; b.cy=cl(Math.round(cy*10)/10,-50,150); if(b.ah) b.ah=false; }
+      bnDirty=true; syncVals(); return; }
+    if(!b.lc) b.cx=cl(Math.round((p.x+pvDrag.dx)*10)/10,-50,150); b.cy=cl(Math.round((p.y+pvDrag.dy)*10)/10,-50,150); bnDirty=true; syncVals(); });
+  function pvEnd(){ if(pvDrag){ var rs=pvDrag.mode==='rs'; pvDrag=null; bnSave(); if(rs) renderSet(); } }
   $('bnPrev').addEventListener('pointerup',pvEnd); $('bnPrev').addEventListener('pointercancel',pvEnd);
 
   /* settings panel (generated from the selected banner; every control writes straight into the banner) */
@@ -1691,7 +1707,7 @@ button.danger{color:var(--err);border-color:var(--err)}
     var host=$('bnSet'), b=bnSelB();
     if(!b){ host.innerHTML='<p class="hint">Добавьте баннер: картинку, видео (в том числе на зелёном фоне) или текст. Баннеров может быть сколько угодно, у каждого свои настройки и время.</p>'; return; }
     var isT=b.kind==='text', h='';
-    h+='<div class="bn-act"><button data-a="eye">'+(b.on?'👁 Показывается':'🚫 Выключен')+'</button><button data-a="dup">⎘ Дублировать</button><button data-a="del" class="danger">🗑 Удалить</button></div>';
+    h+='<div class="bn-act"><button data-a="eye">'+(b.on?'👁 Показывается':'🚫 Выключен')+'</button>'+(b.kind!=='text'?'<button data-a="repl">↻ Заменить файл</button>':'')+'<button data-a="dup">⎘ Дублировать</button><button data-a="del" class="danger">🗑 Удалить</button></div>';
     h+='<label class="ctl"><span class="head"><span>Название</span></span><input type="text" data-k="name" value="'+esc(b.name)+'" placeholder="'+kindName(b.kind)+'" maxlength="60"></label>';
     if(b._missing) h+='<p class="status err">Файл этого баннера не найден в памяти устройства. Удалите баннер и добавьте заново.</p>';
     h+='<details open><summary>Время</summary>'+NUM('Появится, с','t0')+NUM('Исчезнет, с','t1')+S('Зависание кадра при появлении (0 = без зависания)','fz',0,15,.1,' с')
@@ -1740,6 +1756,7 @@ button.danger{color:var(--err);border-color:var(--err)}
     if(a==='eye'){ b.on=!b.on; }
     else if(a==='dup'){ var nb=bnClean(JSON.parse(JSON.stringify(b))); nb.id=bnDef('text').id; nb.name=(b.name||kindName(b.kind))+' копия'; nb.t0=Math.min(b.t0+.5,35999); nb.t1=nb.t0+(b.t1-b.t0); nb.ck=JSON.parse(JSON.stringify(b.ck));
       if(b._blob) bnAttach(nb,b._blob); banners.splice(banners.indexOf(b)+1,0,nb); bnSel=nb.id; }
+    else if(a==='repl'){ $('bnRepl').click(); return; }
     else if(a==='del'){ if(!confirm('Удалить баннер «'+(b.name||kindName(b.kind))+'»?')) return; var i=banners.indexOf(b); banners.splice(i,1); bnFree(b);
       if(b.mid&&!banners.some(function(x){return x.mid===b.mid;})) idbDel(b.mid); bnSel=banners.length?banners[Math.min(i,banners.length-1)].id:null; }
     else if(a==='t0now'){ b.t0=cl(curT(),0,b.t1-.1); }
@@ -1770,6 +1787,13 @@ button.danger{color:var(--err);border-color:var(--err)}
   $('bnAddImg').addEventListener('change',function(e){ var f=e.target.files[0]; e.target.value=''; if(f) bnAdd('image',f); });
   $('bnAddVid').addEventListener('change',function(e){ var f=e.target.files[0]; e.target.value=''; if(f) bnAdd('video',f); });
   $('bnAddTxt').addEventListener('click',function(){ bnAdd('text'); });
+  $('bnRepl').addEventListener('change',function(e){ var f=e.target.files[0]; e.target.value=''; var b=bnSelB(); if(!f||!b||b.kind==='text') return;
+    var kind=/^video\//.test(f.type)||/\.(mp4|mov|m4v|webm)$/i.test(f.name)?'video':'image', old=b.mid;
+    bnFree(b); b.kind=kind; b.mid=b.id+'r'+Date.now().toString(36); b._missing=false; b._kc=null; b._raw=false; b.name=(f.name||kindName(kind)).replace(/\.[^.]+$/,'').slice(0,40);
+    idbPut(b.mid,f).then(function(ok){ if(!ok) $('bnMsg').textContent='Память браузера недоступна: файл будет работать до закрытия приложения.'; });
+    if(old&&!banners.some(function(x){return x.mid===old;})) idbDel(old);
+    bnAttach(b,f); if(kind==='video'&&b._vid) b._vid.addEventListener('loadedmetadata',function(){ var d=b._vid.duration; if(isFinite(d)&&d>0){ b.t1=Math.min(Math.max(b.t0+.5,totalDur()),b.t0+d); bnSave(); bnRefresh(); } },{once:true});
+    bnDirty=true; bnSave(); bnRefresh(); buzz(); });
   $('bnOpen').addEventListener('click',bnOpen); $('bnClose').addEventListener('click',bnClose);
   $('bnPlay').addEventListener('click',function(){ if(!A.loaded){ $('bnMsg').textContent='Чтобы смотреть с воспроизведением, загрузите основное видео. Двигать ползунок времени можно и без него.'; return; } anyPlaying()?pauseAll():playAll(); });
   $('bnScrub').addEventListener('input',function(e){ bnScrubbing=true; bnSeek(+e.target.value/1000*totalDur()); });
