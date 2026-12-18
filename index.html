@@ -1427,7 +1427,7 @@ button.danger{color:var(--err);border-color:var(--err)}
   function bnClean(o){ var d=bnDef(inList(o&&o.kind,['image','video','text'],'image')), k=(o&&o.ck)||{};
     d.id=String((o&&o.id)||d.id).slice(0,40); d.name=String((o&&o.name)||'').slice(0,60); d.mid=(o&&o.mid)?String(o.mid).slice(0,40):null; d.text=String((o&&o.text!=null)?o.text:d.text).slice(0,500);
     d.on=!(o&&o.on===false); d.t0=cl(nn(o&&o.t0,0),0,36000); d.t1=cl(nn(o&&o.t1,5),d.t0+.1,36000);
-    d.cx=cl(nn(o&&o.cx,50),-50,150); d.fz=cl(nn(o&&o.fz,0),0,30); d.lc=(o&&o.lc!==undefined)?!!o.lc:Math.abs(d.cx-50)<.01; d.ah=(o&&o.ah!==undefined)?!!o.ah:false; d.cy=cl(nn(o&&o.cy,50),-50,150); d.hh=cl(nn(o&&o.hh,14),2,100); d.w0=cl(nn(o&&o.w0,20),1,100); d.w1=cl(nn(o&&o.w1,100),1,100);
+    d.cx=cl(nn(o&&o.cx,50),-50,150); d.fz=cl(nn(o&&o.fz,0),0,30); d.lc=(o&&o.lc!==undefined)?!!o.lc:Math.abs(d.cx-50)<.01; d.ah=(o&&o.ah!==undefined)?!!o.ah:false; d.cy=cl(nn(o&&o.cy,50),-50,150); d.hh=cl(nn(o&&o.hh,14),2,300); d.w0=cl(nn(o&&o.w0,20),1,100); d.w1=cl(nn(o&&o.w1,100),1,300);
     d.exp=inList(o&&o.exp,['none','both','ltr','rtl'],'both'); d.eDelay=cl(nn(o&&o.eDelay,.2),0,30); d.eDur=cl(nn(o&&o.eDur,.8),.05,30); d.ease=inList(o&&o.ease,['linear','inOut','out','in','back'],'inOut');
     d.inType=inList(o&&o.inType,['none','fade','grow'],'fade'); d.inDur=cl(nn(o&&o.inDur,.3),0,10); d.outType=inList(o&&o.outType,['none','fade','collapse'],'fade'); d.outDur=cl(nn(o&&o.outDur,.3),0,10);
     d.op=cl(nn(o&&o.op,100),0,100); d.bg=hexOk(o&&o.bg,'#000000'); d.bgA=cl(nn(o&&o.bgA,0),0,100); d.bc=hexOk(o&&o.bc,'#ffffff'); d.bw=cl(nn(o&&o.bw,0),0,30); d.rad=cl(nn(o&&o.rad,0),0,100);
@@ -1673,24 +1673,39 @@ button.danger{color:var(--err);border-color:var(--err)}
   function pvHandles(b,g){ var hw=g.wE/2, y0=g.y0, y1=g.y1, x0=g.cx-hw, x1=g.cx+hw, mx=g.cx, my=(y0+y1)/2;
     return [{x:x0,y:y0,f:'lt'},{x:x1,y:y0,f:'rt'},{x:x0,y:y1,f:'lb'},{x:x1,y:y1,f:'rb'},{x:mx,y:y0,f:'t'},{x:mx,y:y1,f:'b'},{x:x0,y:my,f:'l'},{x:x1,y:my,f:'r'}]; }
   function pvHit(b,g,p){ var hp=pvHandles(b,g), i, best=null, bd=1e9, R=7; for(i=0;i<hp.length;i++){ var d=Math.hypot((hp[i].x-p.x)*.9,(hp[i].y-p.y)*.5); if(d<bd){ bd=d; best=hp[i]; } } return bd<=R?best.f:null; }
+  function pvPickColor(b,g,p){ var m=bnMedia(b); if(!m) return false; var sx=PW/100, sy=PH/100, x0=g.x0*sx, x1=g.x1*sx, y0=g.y0*sy, y1=g.y1*sy, w=x1-x0, h=y1-y0, u, v;
+    if(b.ah){ u=(p.x*sx-x0)/w; v=(p.y*sy-y0)/h; }
+    else { var pad=b.pad/100*PW, asp=m.w/m.h, ch=h*b.isc/100, cw=ch*asp, maxW=Math.max(4,g.wE*sx-2*pad); if(cw>maxW){ cw=maxW; ch=cw/asp; } var cxp=g.cx*sx, cyp=g.cy*sy,
+        dx=b.al==='left'?(g.cx*sx-g.wE*sx/2+pad):(b.al==='right'?(g.cx*sx+g.wE*sx/2-pad-cw):cxp-cw/2); u=(p.x*sx-dx)/cw; v=(p.y*sy-(cyp-ch/2))/ch; }
+    if(u<0||u>1||v<0||v>1) return false;
+    var tc=document.createElement('canvas'); tc.width=1; tc.height=1; var c=tc.getContext('2d',{willReadFrequently:true}); c.drawImage(m.el,cl(Math.floor(u*m.w),0,m.w-1),cl(Math.floor(v*m.h),0,m.h-1),1,1,0,0,1,1);
+    var d=c.getImageData(0,0,1,1).data; b.ck.c='#'+[d[0],d[1],d[2]].map(function(q){return (q<16?'0':'')+q.toString(16);}).join(''); b.ck.on=true; b._kc=null; bnPick=false; bnDirty=true; bnSave(); renderSet(); return true; }
+  var pvPtrs={}, pvPinch=null;
+  function pvDist(){ var k=Object.keys(pvPtrs); if(k.length<2) return 0; var a=pvPtrs[k[0]], b=pvPtrs[k[1]]; return Math.hypot(a.x-b.x,a.y-b.y); }
   $('bnPrev').addEventListener('pointerdown',function(e){
+    pvPtrs[e.pointerId]={x:e.clientX,y:e.clientY};
+    if(Object.keys(pvPtrs).length===2){ var sb=bnSelB(); if(sb){ pvDrag=null; pvPinch={b:sb,d:pvDist()||1,w:sb.w1,h:sb.hh}; e.preventDefault(); } return; }
     var p=pvPos(e), t=curT(), hit=null, i, s0=bnSelB(), g0=s0&&bnGeom(s0,t,100,100), hf=g0?pvHit(s0,g0,p):null;
+    if(bnPick&&s0&&g0){ if(pvPickColor(s0,g0,p)){ e.preventDefault(); return; } }
     if(hf){ pvDrag={b:s0,mode:'rs',f:hf,w:g0.wE,h:g0.y1-g0.y0,cx:g0.cx,cy:g0.cy}; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); bnDirty=true; return; }
     for(i=banners.length-1;i>=0;i--){ var g=bnGeom(banners[i],t,100,100); if(g&&p.x>=g.x0&&p.x<=g.x1&&p.y>=g.y0&&p.y<=g.y1){ hit=banners[i]; break; } }
     var s=bnSelB(); if(hit&&(!s||hit.id!==s.id)){ bnSel=hit.id; renderTl(); renderSet(); }
     var b=hit||s; if(!b) return; if(!bnGeom(b,t,100,100)&&!hit) return;
     pvDrag={b:b,mode:'mv',dx:b.cx-p.x,dy:b.cy-p.y}; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); bnDirty=true;
   });
-  $('bnPrev').addEventListener('pointermove',function(e){ if(!pvDrag) return; var p=pvPos(e), b=pvDrag.b;
+  $('bnPrev').addEventListener('pointermove',function(e){
+    if(pvPtrs[e.pointerId]){ pvPtrs[e.pointerId]={x:e.clientX,y:e.clientY}; }
+    if(pvPinch){ var r=pvDist()/pvPinch.d, pb=pvPinch.b; if(r>0){ pb.w1=cl(Math.round(pvPinch.w*r*2)/2,3,300); if(pb.w0>pb.w1) pb.w0=pb.w1; pb.hh=cl(Math.round(pvPinch.h*r*2)/2,2,300); if(pb.ah&&false) pb.ah=false; bnDirty=true; syncVals(); } return; }
+    if(!pvDrag) return; var p=pvPos(e), b=pvDrag.b;
     if(pvDrag.mode==='rs'){ var f=pvDrag.f, L=f.indexOf('l')>=0, R=f.indexOf('r')>=0, T=f.indexOf('t')>=0, Bt=f.indexOf('b')>=0;
       if(L||R){ var nw, cx=pvDrag.cx;
         if(b.lc) nw=2*Math.abs(p.x-cx); else { var fixed=R?cx-pvDrag.w/2:cx+pvDrag.w/2; nw=Math.abs(p.x-fixed); cx=(fixed+(R?1:-1)*nw/2); }
-        nw=cl(Math.round(nw*2)/2,3,100); b.w1=nw; if(b.w0>nw) b.w0=nw; if(!b.lc) b.cx=cl(Math.round(cx*10)/10,-50,150); }
-      if(T||Bt){ var nh, cy=pvDrag.cy, y0=cy-pvDrag.h/2, y1=cy+pvDrag.h/2, fy=Bt?y0:y1; nh=cl(Math.round(Math.abs(p.y-fy)*2)/2,2,100); cy=fy+(Bt?1:-1)*nh/2;
+        nw=cl(Math.round(nw*2)/2,3,300); b.w1=nw; if(b.w0>nw) b.w0=nw; if(!b.lc) b.cx=cl(Math.round(cx*10)/10,-50,150); }
+      if(T||Bt){ var nh, cy=pvDrag.cy, y0=cy-pvDrag.h/2, y1=cy+pvDrag.h/2, fy=Bt?y0:y1; nh=cl(Math.round(Math.abs(p.y-fy)*2)/2,2,300); cy=fy+(Bt?1:-1)*nh/2;
         b.hh=nh; b.cy=cl(Math.round(cy*10)/10,-50,150); if(b.ah) b.ah=false; }
       bnDirty=true; syncVals(); return; }
     if(!b.lc) b.cx=cl(Math.round((p.x+pvDrag.dx)*10)/10,-50,150); b.cy=cl(Math.round((p.y+pvDrag.dy)*10)/10,-50,150); bnDirty=true; syncVals(); });
-  function pvEnd(){ if(pvDrag){ var rs=pvDrag.mode==='rs'; pvDrag=null; bnSave(); if(rs) renderSet(); } }
+  function pvEnd(e){ if(e&&e.pointerId!==undefined){ delete pvPtrs[e.pointerId]; } if(pvPinch){ if(Object.keys(pvPtrs).length<2){ pvPinch=null; bnSave(); renderSet(); } return; } if(pvDrag){ var rs=pvDrag.mode==='rs'; pvDrag=null; bnSave(); if(rs) renderSet(); } }
   $('bnPrev').addEventListener('pointerup',pvEnd); $('bnPrev').addEventListener('pointercancel',pvEnd);
 
   /* settings panel (generated from the selected banner; every control writes straight into the banner) */
@@ -1710,15 +1725,15 @@ button.danger{color:var(--err);border-color:var(--err)}
     h+='<div class="bn-act"><button data-a="eye">'+(b.on?'👁 Показывается':'🚫 Выключен')+'</button>'+(b.kind!=='text'?'<button data-a="repl">↻ Заменить файл</button>':'')+'<button data-a="dup">⎘ Дублировать</button><button data-a="del" class="danger">🗑 Удалить</button></div>';
     h+='<label class="ctl"><span class="head"><span>Название</span></span><input type="text" data-k="name" value="'+esc(b.name)+'" placeholder="'+kindName(b.kind)+'" maxlength="60"></label>';
     if(b._missing) h+='<p class="status err">Файл этого баннера не найден в памяти устройства. Удалите баннер и добавьте заново.</p>';
-    h+='<details open><summary>Время</summary>'+NUM('Появится, с','t0')+NUM('Исчезнет, с','t1')+S('Зависание кадра при появлении (0 = без зависания)','fz',0,15,.1,' с')
+    h+='<details open><summary>Время</summary>'+NUM('Появится, с','t0')+NUM('Исчезнет, с','t1')+S('Зависание кадра при появлении (0 = без зависания)','fz',0,30,.1,' с')+'<div class="chips">'+[[0,'Без остановки'],[1,'1 с'],[2,'2 с'],[3,'3 с'],[5,'5 с'],[10,'10 с']].map(function(x){return '<button class="chip'+(Math.abs(b.fz-x[0])<.01?' on':'')+'" data-a="fzset" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div>'
       +'<p class="hint">'+(b.fz>0?'В момент появления баннера всё видео (картинка, звук, игра) замирает на '+b.fz.toFixed(1)+' с, потом идёт дальше. Итоговый ролик станет длиннее на это время.':'Если задать время, в момент появления баннера кадр застынет, а баннер покажется на неподвижной картинке.')+'</p>'
       +'<div class="chips"><button class="chip" data-a="t0now">Начало = сейчас</button><button class="chip" data-a="t1now">Конец = сейчас</button></div></details>';
-    h+='<details open><summary>Размер и положение</summary>'+CHK('Строго по центру по горизонтали','lc')+(b.lc?'':S('По горизонтали (центр баннера)','cx',-20,120,.5,'%'))+S('По вертикали (центр баннера)','cy',-20,120,.5,'%')+S('Высота баннера','hh',2,100,.5,'%')
+    h+='<details open><summary>Размер и положение</summary>'+CHK('Строго по центру по горизонтали','lc')+(b.lc?'':S('По горизонтали (центр баннера)','cx',-20,120,.5,'%'))+S('По вертикали (центр баннера)','cy',-20,120,.5,'%')+S('Высота баннера','hh',2,300,.5,'%')
       +S('Прозрачность','op',0,100,1,'%')+'<div class="chips"><button class="chip" data-a="top">Сверху</button><button class="chip" data-a="mid">По центру</button><button class="chip" data-a="bot">Снизу</button><button class="chip" data-a="hc">Центр по горизонтали</button><button class="chip" data-a="full">Во всю ширину</button></div>'
       +'<p class="hint">Положение считается от всего кадра ролика, а не от экрана телефона. Баннер можно тянуть пальцем по предпросмотру.</p></details>';
     h+='<details open><summary>Расширение от центра к краям</summary>'+SEL('Режим','exp',[['both','В обе стороны от центра'],['ltr','Слева направо'],['rtl','Справа налево'],['none','Выключено (статичный баннер)']])
       +'<div class="chips" id="bnW1Chips"><span class="hint" style="align-self:center">Конечная ширина:</span>'+[25,50,75,100].map(function(v){return '<button class="chip'+(Math.round(b.w1)===v?' on':'')+'" data-a="w1" data-v="'+v+'">'+v+'%</button>';}).join('')+'</div>'
-      +S(b.exp==='none'?'Ширина':'Конечная ширина (свой размер)','w1',1,100,1,'%')+(b.exp==='none'?'':S('Начальная ширина','w0',1,100,1,'%')+S('Начало расширения, с после появления','eDelay',0,10,.1,' с')+S('Длительность расширения','eDur',.1,10,.1,' с'))
+      +S(b.exp==='none'?'Ширина':'Конечная ширина (свой размер)','w1',1,300,1,'%')+(b.exp==='none'?'':S('Начальная ширина','w0',1,100,1,'%')+S('Начало расширения, с после появления','eDelay',0,10,.1,' с')+S('Длительность расширения','eDur',.1,10,.1,' с'))
       +SEL('Плавность','ease',EASES)+'<p class="hint">Расширяется только прямоугольник, картинка внутри не растягивается и остаётся по центру. Чтобы полоса была видна, включите фон в «Оформление» (прозрачность фона больше 0).</p></details>';
     h+='<details><summary>Появление и исчезновение</summary>'+SEL('Появление','inType',[['fade','Плавное появление'],['grow','Из центра'],['none','Без анимации']])+S('Длительность появления','inDur',0,5,.05,' с')
       +SEL('Исчезновение','outType',[['fade','Плавное исчезновение'],['collapse','Схлопывание к центру'],['none','Без анимации']])+S('Длительность исчезновения','outDur',0,5,.05,' с')+'</details>';
@@ -1728,7 +1743,7 @@ button.danger{color:var(--err);border-color:var(--err)}
     h+='<details><summary>Оформление</summary>'+COL('Цвет фона','bg')+S('Прозрачность фона (0 = без фона)','bgA',0,100,1,'%')+COL('Цвет рамки','bc')+S('Толщина рамки','bw',0,10,.1,'')+S('Скругление углов','rad',0,100,1,'%')
       +S('Тень','sh',0,100,1,'%')+S('Размытие фона под баннером','blur',0,100,1,'%')+S('Отступы','pad',0,30,.5,'%')+'</details>';
     if(!isT) h+='<details'+(b.ck.on?' open':'')+'><summary>Хромакей (убрать фон баннера)</summary>'+CHK('Включить хромакей','on','ck')+COL('Цвет, который убираем','c','ck')
-      +'<div class="chips"><button class="chip" data-a="pick">🎯 Пипетка</button><button class="chip" data-a="rawv">'+(b._raw?'Показать результат':'Показать исходник')+'</button><button class="chip" data-a="green">Зелёный</button></div>'
+      +'<div class="chips"><button class="chip" data-a="pick">🎯 Пипетка</button><button class="chip" data-a="rawv">'+(b._raw?'Показать результат':'Показать исходник')+'</button><button class="chip" data-a="green">Зелёный</button><button class="chip" data-a="ckreset">Сброс</button></div>'
       +'<canvas id="bnKeyCv" class="bn-keycv" width="10" height="10"></canvas><p class="hint" id="bnPickHint">'+(bnPick?'Нажмите на цвет фона на картинке ниже.':'Пипетка: нажмите её, потом коснитесь цвета фона на картинке.')+'</p>'
       +S('Чувствительность (допуск цвета)','tol',0,100,1,'','ck')+S('Мягкость границ','soft',0,100,1,'','ck')+S('Сглаживание краёв','sm',0,4,1,'','ck')+S('Удаление цветных ореолов','ds',0,100,1,'%','ck')
       +'<p class="hint">Хромакей применяется только к этому баннеру, основное видео не меняется. Шахматный фон показывает прозрачность.</p></details>';
@@ -1762,6 +1777,8 @@ button.danger{color:var(--err);border-color:var(--err)}
     else if(a==='t0now'){ b.t0=cl(curT(),0,b.t1-.1); }
     else if(a==='t1now'){ b.t1=Math.max(curT(),b.t0+.1); }
     else if(a==='top'){ b.cy=b.hh/2+2; } else if(a==='mid'){ b.cy=50; } else if(a==='bot'){ b.cy=100-b.hh/2-2; } else if(a==='hc'){ b.cx=50; b.lc=true; } else if(a==='full'){ b.cx=50; b.lc=true; b.w1=100; }
+    else if(a==='fzset'){ b.fz=+btn.dataset.v; bnSummary(); }
+    else if(a==='ckreset'){ b.ck=bnClean({kind:b.kind}).ck; b._kc=null; b._raw=false; bnPick=false; }
     else if(a==='w1'){ b.w1=+btn.dataset.v; if(b.w0>b.w1) b.w0=Math.max(1,Math.round(b.w1/2)); }
     else if(a==='pick'){ bnPick=!bnPick; var hh=$('bnPickHint'); if(hh) hh.textContent=bnPick?'Нажмите на цвет фона на картинке ниже.':'Пипетка: нажмите её, потом коснитесь цвета фона на картинке.'; return; }
     else if(a==='rawv'){ b._raw=!b._raw; b._kc=null; }
